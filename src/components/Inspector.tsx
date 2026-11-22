@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { htmlToText } from '../lib/plainText';
+import { countWords } from '../lib/plainText';
 import {
   Info,
   Bookmark as BookmarkIcon,
@@ -43,12 +43,7 @@ const uid = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
-const stripHtml = htmlToText;
-
-const wordCount = (html: string) => {
-  const text = stripHtml(html);
-  return text ? text.split(' ').length : 0;
-};
+const wordCount = countWords;
 
 export function Inspector({
   doc,

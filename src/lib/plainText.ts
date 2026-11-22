@@ -1,8 +1,10 @@
 import type { Doc } from '../types';
 import { decodeEntities } from '../export/html';
 
-/** Tags que separam palavras: fim de parágrafo, título, item, quebra de linha. */
-const BLOCK_TAG = /<\/?(?:p|div|h[1-6]|li|ul|ol|blockquote|pre|hr|br|tr|td|th)\b[^>]*>/gi;
+/** Tags que separam palavras: fim de parágrafo, título, item, quebra de linha,
+ *  imagem, tabela e seções ("fim<img>Começo" não vira uma palavra só). */
+const BLOCK_TAG =
+  /<\/?(?:p|div|h[1-6]|li|ul|ol|dl|dt|dd|blockquote|pre|hr|br|img|table|thead|tbody|tfoot|caption|tr|td|th|section|article|aside|header|footer|nav|main|figure|figcaption|details|summary)\b[^>]*>/gi;
 
 /**
  * Texto puro de um HTML do TipTap, para busca, estatísticas e contagem.
