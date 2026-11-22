@@ -39,3 +39,21 @@ test('esquema perigoso continua barrado, em qualquer grafia', () => {
     assert.ok(!/^\s*(javascript|data|vbscript|file|blob):/i.test(r ?? ''), ruim)
   }
 })
+
+test('endereco quebrado com esquema e usuario no lugar do host sao recusados', () => {
+  for (const ruim of ['https://exemplo.com:99999', 'http://exemplo .com/x', 'https://[::1', 'http://', 'user.name:123@evil.com']) {
+    assert.equal(safeUrl(ruim), null, ruim)
+  }
+})
+
+test('host de um nome so com porta nao perde o link', () => {
+  assert.equal(safeUrl('meusite:8080'), 'https://meusite:8080')
+  assert.equal(safeUrl('intranet:80/x'), 'https://intranet:80/x')
+})
+
+test('nenhum resultado tem dois esquemas', () => {
+  for (const t of ['localhost:3000', 'exemplo.com', 'https://exemplo.com:99999', 'http://', 'meusite:8080', 'javascript:1']) {
+    const r = safeUrl(t) ?? ''
+    assert.ok((r.match(/:\/\//g) ?? []).length <= 1, `${t} -> ${r}`)
+  }
+})
