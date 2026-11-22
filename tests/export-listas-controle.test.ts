@@ -69,3 +69,20 @@ test('RTF: item de lista mantém negrito/itálico e a lista aninhada vai para a 
   assert.match(linhas[0], /\\li709\\fi-354 \\u8226\?\\tab \{\\b Negrito\} e \{\\i it/)
   assert.match(linhas[1], /\\li1418\\fi-354 \\u8226\?\\tab filho/)
 })
+
+test('título do livro com caractere de controle não chega ao docProps/core.xml', async () => {
+  const ms = { ...manuscrito('<p>x</p>'), title: 'Meu\u000BLivro\u0002' } as Manuscript
+  const core = await docxParte(ms, 'docProps/core.xml')
+  assert.doesNotMatch(core, PROIBIDO)
+  assert.match(core, /Meu/)
+})
+
+test('<ol start>: só o atributo start de verdade, sem negativo e com teto', () => {
+  const inicio = (html: string) => (parseHtml(html)[0] as { start?: number }).start ?? 1
+  assert.equal(inicio('<ol data-start="7"><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol x-start=3><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol class="a" start="5"><li><p>a</p></li></ol>'), 5)
+  assert.equal(inicio('<ol start="-2"><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol start="99999999999"><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol start="40000"><li><p>a</p></li></ol>'), 32767)
+})

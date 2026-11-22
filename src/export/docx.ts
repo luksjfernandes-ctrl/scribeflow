@@ -295,7 +295,8 @@ export const buildDocx = (ms: Manuscript, options: DocxOptions = {}): Document =
 
   const serif = { font: DOCX_FONT };
   return new Document({
-    title: ms.title,
+    // O título também vai para o docProps/core.xml: com caractere de controle, o Word recusa o arquivo.
+    title: stripControlChars(ms.title),
     creator: 'ScribeFlow',
     styles: {
       default: {

@@ -8,6 +8,9 @@
  * viram texto simples.
  */
 
+/** Teto do `<ol start>`: cabe com folga no inteiro de 32 bits do `<w:start>` do Word. */
+export const MAX_LIST_START = 32767;
+
 export type Align = 'left' | 'center' | 'right' | 'justify';
 
 export interface Run {
@@ -21,7 +24,7 @@ export interface Run {
 export type Block =
   | { type: 'paragraph'; align?: Align; runs: Run[] }
   | { type: 'heading'; level: 1 | 2 | 3; align?: Align; runs: Run[] }
-  /** `start`: número do primeiro item de lista numerada (`<ol start="3">`), só quando não é 1. */
+  /** `start`: número do primeiro item de lista numerada (`<ol start="3">`), só quando não é 1 (de 0 a MAX_LIST_START). */
   | { type: 'list'; ordered: boolean; start?: number; items: Block[][] }
   | { type: 'blockquote'; children: Block[] }
   | { type: 'rule' };
@@ -209,7 +212,11 @@ class Parser {
           if (stray.length) items.push(stray);
           break;
         }
-        const start = tag === 'ol' ? Number(attrs.match(/\bstart\s*=\s*["']?(-?\d+)/i)?.[1] ?? 1) : 1;
+        // Só o atributo start de verdade (o \b casava com data-start e x-start), sem
+        // negativo (o Word não mostra) e com teto: o <w:start> do Word é inteiro de 32 bits,
+        // e um número enorme corrompia o DOCX.
+        const lido = tag === 'ol' ? Number(attrs.match(/(?:^|\s)start\s*=\s*["']?(\d{1,9})(?!\d)/i)?.[1] ?? 1) : 1;
+        const start = Math.min(lido, MAX_LIST_START);
         return [{ type: 'list', ordered: tag === 'ol', ...(start !== 1 ? { start } : {}), items }];
       }
       case 'blockquote':
