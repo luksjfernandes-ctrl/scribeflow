@@ -84,13 +84,22 @@ const textRuns = (runs: Run[]): TextRun[] =>
 
 interface BodyCtx {
   listCounter: { n: number };
-  /** Números iniciais de listas numeradas que não começam em 1 (`<ol start>`). */
-  listStarts: Set<number>;
+  /** Numerações usadas, por referência: número inicial e nível de cada lista numerada. */
+  numberings: Map<string, { start: number; level: number }>;
 }
 
 /** Recuo do texto de um item de lista no nível dado (igual ao da numeração). */
 const listIndent = (level: number) => cm(0.9 + level * 0.7);
-const numberRef = (start: number | undefined) => (start === undefined || start === 1 ? 'sf-numero' : `sf-numero-${start}`);
+/**
+ * Uma numeração por (número inicial, nível), e a lista usa sempre o nível 0
+ * dela. A lib `docx` só reinicia e aplica o `start` no nível 0 de cada
+ * instância (`createConcreteNumberingInstance`, docx 9.6.1): com a lista
+ * aninhada no nível 1 de uma numeração comum, `<ol start="5">` dentro de um
+ * item saía a., b., e uma lista aninhada podia continuar a contagem da anterior.
+ * O formato (1., a., i.) e o recuo seguem o nível, então o visual é o mesmo.
+ */
+const numberRef = (start: number, level: number) => (start === 1 && level === 0 ? 'sf-numero' : `sf-numero-${start}-n${level}`);
+const NUMBER_FORMAT = [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN] as const;
 
 const HEADING_BY_LEVEL = [HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4] as const;
 
@@ -112,7 +121,10 @@ const blocksToParagraphs = (blocks: Block[], ctx: BodyCtx, opts: { style: string
           children: textRuns(b.runs),
           ...(b.align && !opts.list ? { alignment: ALIGN[b.align] } : {}),
           ...(opts.list ? { numbering: { reference: opts.list.ref, instance: opts.list.instance, level: opts.list.level } } : {}),
-          ...(!opts.list && opts.inItem !== undefined ? { indent: { left: listIndent(opts.inItem), firstLine: 0 } } : {}),
+          // Citação dentro de item: o recuo da citação soma ao do item.
+          ...(!opts.list && opts.inItem !== undefined
+            ? { indent: opts.style === STYLE.quote ? { left: listIndent(opts.inItem) + cm(1.5), right: cm(1), firstLine: 0 } : { left: listIndent(opts.inItem), firstLine: 0 } }
+            : {}),
         }));
         afterHeading = b.runs.length === 0;
         break;
@@ -125,19 +137,23 @@ const blocksToParagraphs = (blocks: Block[], ctx: BodyCtx, opts: { style: string
         const instance = ++ctx.listCounter.n;
         // Lista dentro de item de lista desce um nível (a, b, c…; i, ii, iii…).
         const level = opts.inItem !== undefined ? Math.min(opts.inItem + 1, 2) : 0;
-        if (b.ordered && b.start !== undefined && b.start !== 1) ctx.listStarts.add(b.start);
-        const ref = b.ordered ? numberRef(b.start) : 'sf-marcador';
+        const start = b.start ?? 1;
+        const ref = b.ordered ? numberRef(start, level) : 'sf-marcador';
+        if (b.ordered) ctx.numberings.set(ref, { start, level });
+        // Numerada: sempre o nível 0 da sua numeração (ver numberRef). Marcador não conta, fica no nível.
+        const numLevel = b.ordered ? 0 : level;
         for (const item of b.items) {
           // Só o primeiro parágrafo do item leva o marcador; o resto fica recuado.
           const [first, ...rest] = item;
-          if (first) out.push(...blocksToParagraphs([first], ctx, { style: STYLE.bodyFirst, list: { ref, instance, level }, inItem: level }));
+          if (first) out.push(...blocksToParagraphs([first], ctx, { style: STYLE.bodyFirst, list: { ref, instance, level: numLevel }, inItem: level }));
           if (rest.length) out.push(...blocksToParagraphs(rest, ctx, { style: STYLE.bodyFirst, inItem: level }));
         }
         afterHeading = true;
         break;
       }
       case 'blockquote':
-        out.push(...blocksToParagraphs(b.children, ctx, { style: STYLE.quote }));
+        // Dentro de item de lista, a citação segue recuada no item e a lista dela desce um nível.
+        out.push(...blocksToParagraphs(b.children, ctx, { style: STYLE.quote, inItem: opts.inItem }));
         afterHeading = true;
         break;
       case 'rule':
@@ -270,7 +286,7 @@ export const buildDocx = (ms: Manuscript, options: DocxOptions = {}): Document =
     ? { alignment: AlignmentType.JUSTIFIED, indent: { firstLine: BOOK_INDENT }, spacing: { after: 0 } }
     : { alignment: AlignmentType.JUSTIFIED, indent: { firstLine: 0 }, spacing: { after: 0.6 * BODY_PT * 20 } };
   const geo = geometry(options.pageSize);
-  const ctx: BodyCtx = { listCounter: { n: 0 }, listStarts: new Set() };
+  const ctx: BodyCtx = { listCounter: { n: 0 }, numberings: new Map() };
   const sections: ISectionOptions[] = [
     newSection([new Paragraph({
       style: STYLE.bookTitle,
@@ -338,10 +354,10 @@ export const buildDocx = (ms: Manuscript, options: DocxOptions = {}): Document =
           reference: 'sf-marcador',
           levels: [0, 1, 2].map((level) => ({ level, format: LevelFormat.BULLET, text: level === 1 ? '◦' : '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: cm(0.9 + level * 0.7), hanging: cm(0.45) } } } })),
         },
-        // Uma numeração por número inicial: `<ol start="3">` continua em 3, 4, 5…
-        ...[1, ...ctx.listStarts].map((start) => ({
-          reference: numberRef(start),
-          levels: [0, 1, 2].map((level) => ({ level, format: [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][level], text: `%${level + 1}.`, alignment: AlignmentType.LEFT, ...(level === 0 && start !== 1 ? { start } : {}), style: { paragraph: { indent: { left: listIndent(level), hanging: cm(0.55) } } } })),
+        // Uma numeração por (número inicial, nível): `<ol start="3">` continua em 3, 4, 5…
+        ...[...new Map([['sf-numero', { start: 1, level: 0 }], ...ctx.numberings])].map(([reference, { start, level }]) => ({
+          reference,
+          levels: [{ level: 0, format: NUMBER_FORMAT[level], text: '%1.', alignment: AlignmentType.LEFT, ...(start !== 1 ? { start } : {}), style: { paragraph: { indent: { left: listIndent(level), hanging: cm(0.55) } } } }],
         })),
       ],
     },
