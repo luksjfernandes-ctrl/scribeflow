@@ -51,6 +51,12 @@ test('host de um nome so com porta nao perde o link', () => {
   assert.equal(safeUrl('intranet:80/x'), 'https://intranet:80/x')
 })
 
+test('esquema que nao e host continua recusado, mesmo parecendo nome:porta', () => {
+  for (const t of ['tel:190', 'sms:190', 'javascript:1', 'TEL:190']) {
+    assert.equal(safeUrl(t), null, t)
+  }
+})
+
 test('nenhum resultado tem dois esquemas', () => {
   for (const t of ['localhost:3000', 'exemplo.com', 'https://exemplo.com:99999', 'http://', 'meusite:8080', 'javascript:1']) {
     const r = safeUrl(t) ?? ''
