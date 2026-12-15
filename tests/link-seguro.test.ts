@@ -2,7 +2,7 @@
 // mas endereco digitado sem esquema nao pode sumir sem aviso.
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { safeUrl } from '../src/utils/sanitize'
+import { linkDaReferencia, safeUrl } from '../src/utils/sanitize'
 
 test('endereco com porta ou com ":" no caminho nao perde o link', () => {
   assert.equal(safeUrl('localhost:3000'), 'https://localhost:3000')
@@ -52,7 +52,7 @@ test('host de um nome so com porta nao perde o link', () => {
 })
 
 test('esquema que nao e host continua recusado, mesmo parecendo nome:porta', () => {
-  for (const t of ['tel:190', 'sms:190', 'javascript:1', 'TEL:190']) {
+  for (const t of ['tel:190', 'sms:190', 'javascript:1', 'TEL:190', 'skype:123', 'geo:12', 'urn:123', 'news:1', 'whatsapp:5511', 'facetime:123']) {
     assert.equal(safeUrl(t), null, t)
   }
 })
@@ -61,5 +61,22 @@ test('nenhum resultado tem dois esquemas', () => {
   for (const t of ['localhost:3000', 'exemplo.com', 'https://exemplo.com:99999', 'http://', 'meusite:8080', 'javascript:1']) {
     const r = safeUrl(t) ?? ''
     assert.ok((r.match(/:\/\//g) ?? []).length <= 1, `${t} -> ${r}`)
+  }
+})
+
+test('usuario e senha num link com esquema sao recusados (o host de verdade vem depois do @)', () => {
+  for (const ruim of ['https://google.com@evil.com', 'http://user:senha@exemplo.com/x', 'https://:senha@exemplo.com']) {
+    assert.equal(safeUrl(ruim), null, ruim)
+  }
+  assert.equal(safeUrl('mailto:autora@exemplo.com'), 'mailto:autora@exemplo.com')
+  assert.equal(safeUrl('https://exemplo.com/@autora'), 'https://exemplo.com/@autora')
+})
+
+test('referencia nova: vazio fica sem link, recusado nao grava calado', () => {
+  assert.deepEqual(linkDaReferencia(''), {})
+  assert.deepEqual(linkDaReferencia('   '), {})
+  assert.deepEqual(linkDaReferencia('exemplo.com'), { url: 'https://exemplo.com' })
+  for (const ruim of ['https://exemplo.com:99999', 'fulano@exemplo.com', 'javascript:alert(1)', 'skype:123']) {
+    assert.equal(linkDaReferencia(ruim), null, ruim)
   }
 })

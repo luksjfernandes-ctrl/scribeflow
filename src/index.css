@@ -1033,6 +1033,10 @@
   box-shadow: 0 0 0 2px rgba(91, 122, 61, 0.15);
 }
 
+.inspector-input[aria-invalid='true'] {
+  border-color: #B53A3A;
+}
+
 .inspector-add-btn {
   display: flex;
   align-items: center;

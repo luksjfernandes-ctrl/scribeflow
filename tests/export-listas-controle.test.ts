@@ -31,6 +31,13 @@ test('parseHtml: quebra manual do Word (U+000B) vira espaço; outros controles s
   assert.deepEqual(parseHtml('<p>a\u000Bb\u0001c</p>'), [{ type: 'paragraph', runs: [{ text: 'a bc' }] }])
 })
 
+/** Formato (decimal, lowerLetter…) do nível 0 da numeração que o numId usa. */
+const formatoDe = (numbering: string, numId: string) => {
+  const abs = numbering.match(new RegExp(`<w:num w:numId="${numId}"[^>]*><w:abstractNumId w:val="(\\d+)"`))![1]
+  const abstrato = numbering.match(new RegExp(`<w:abstractNum [^>]*w:abstractNumId="${abs}"[\\s\\S]*?</w:abstractNum>`))![0]
+  return abstrato.match(/<w:lvl w:ilvl="0"[\s\S]*?<w:numFmt w:val="(\w+)"/)![1]
+}
+
 const LISTA_EM_3 = '<ol start="3"><li><p>três</p></li><li><p>quatro</p></li></ol>'
 
 test('<ol start> mantém a numeração no TXT, RTF e PDF', () => {
@@ -62,7 +69,8 @@ test('DOCX: lista dentro de item desce um nível; parágrafo extra do item fica 
   assert.notEqual(numId('aninhado'), numId('>um<'))
   assert.match(paragrafo('aninhado'), /<w:ilvl w:val="0"\/>/)
   const numbering = await docxParte(manuscrito(ANINHADA), 'word/numbering.xml')
-  assert.match(numbering, /<w:numFmt w:val="lowerLetter"\/>/)
+  assert.equal(formatoDe(numbering, numId('aninhado')), 'lowerLetter')
+  assert.equal(formatoDe(numbering, numId('>um<')), 'decimal')
   assert.match(paragrafo('segundo parágrafo'), /<w:ind w:left="\d+"/)
   assert.match(paragrafo('>dois<'), /<w:ilvl w:val="0"\/>/)
 })
@@ -118,7 +126,7 @@ test('DOCX: duas listas aninhadas seguidas começam cada uma do início', async 
 })
 
 test('DOCX: citação dentro de item fica recuada no item, e a lista dela desce um nível', async () => {
-  const { doc } = await docxXml('<ol><li><p>A</p><blockquote><p>cit</p><ol><li><p>x</p></li></ol></blockquote></li></ol>')
+  const { doc, numbering } = await docxXml('<ol><li><p>A</p><blockquote><p>cit</p><ol><li><p>x</p></li></ol></blockquote></li></ol>')
   const par = (t: string) => doc.match(new RegExp(`<w:p>(?:(?!</w:p>).)*?>${t}<(?:(?!</w:p>).)*?</w:p>`))![0]
   const esquerda = (t: string) => Number(par(t).match(/<w:ind w:left="(\d+)"/)?.[1] ?? NaN)
   // Recuo do item (0,9 cm) mais o da citação (1,5 cm), em twips.
@@ -127,4 +135,7 @@ test('DOCX: citação dentro de item fica recuada no item, e a lista dela desce 
   const numX = par('x').match(/<w:numId w:val="(\d+)"\/>/)![1]
   const numA = par('A').match(/<w:numId w:val="(\d+)"\/>/)![1]
   assert.notEqual(numX, numA)
+  // numId diferente toda lista já tem; o que prova o nível é o formato (letra, não algarismo).
+  assert.equal(formatoDe(numbering, numX), 'lowerLetter')
+  assert.equal(formatoDe(numbering, numA), 'decimal')
 })

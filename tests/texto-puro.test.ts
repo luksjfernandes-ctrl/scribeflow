@@ -6,6 +6,9 @@ import { test } from 'node:test'
 import { countWords, htmlToText, matchesSearch } from '../src/lib/plainText'
 import { countWords as countWordsDaArvore } from '../src/lib/tree'
 
+/** replace ou replaceAll com /<[^>]*>/, /<[^>]+>/, preguiçosa (*?) ou com barra opcional (<\/?). */
+const tiraTags = /\.replace(?:All)?\(\s*\/<(?:\\\/\?)?\[\^>\][*+]\??>\/[a-z]*\s*,/
+
 test('entidades viram o caractere: a busca acha "tom & jerry" e "amp" some', () => {
   const html = '<p>Tom &amp; Jerry &amp; Spike &lt;3</p>'
   assert.equal(htmlToText(html), 'Tom & Jerry & Spike <3')
@@ -40,7 +43,6 @@ test('nenhuma tela tira tags por conta própria', () => {
   const dir = new URL('../src/components/', import.meta.url)
   const arquivos = readdirSync(dir).map((f) => `src/components/${f}`).concat('src/App.tsx')
   // /<[^>]*>/g, /<[^>]+>/gi, com ou sem espaço depois do parêntese
-  const tiraTags = /\.replace\(\s*\/<\[\^>\][*+]>\/[a-z]*\s*,/
   const proprios = arquivos.filter((f) => tiraTags.test(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')))
   assert.deepEqual(proprios, [])
 })
@@ -61,9 +63,11 @@ test('imagem, tabela e seção separam palavras', () => {
 })
 
 test('o teste-guarda reconhece as grafias comuns da regex de tirar tags', () => {
-  const tiraTags = /\.replace\(\s*\/<\[\^>\][*+]>\/[a-z]*\s*,/
   assert.ok(tiraTags.test("x.replace(/<[^>]*>/g, ' ')"))
   assert.ok(tiraTags.test("x.replace(/<[^>]+>/gi, '')"))
   assert.ok(tiraTags.test("x.replace( /<[^>]*>/g , '')"))
   assert.ok(!tiraTags.test("x.replace(/&nbsp;/g, ' ')"))
+  assert.ok(tiraTags.test("x.replaceAll(/<[^>]*>/g, ' ')"))
+  assert.ok(tiraTags.test("x.replace(/<[^>]*?>/g, '')"))
+  assert.ok(tiraTags.test("x.replace(/<\\/?[^>]+>/g, '')"))
 })

@@ -33,9 +33,12 @@ export const sanitizeColor = (color: string | undefined, fallback: string): stri
  *  Valida na renderizacao E na gravacao: o dado ja salvo pode ser antigo. */
 const SAFE_SCHEMES = ['http:', 'https:', 'mailto:'];
 
-/** Esquemas que nunca sao host: "tel:190" e "javascript:1" casam com "nome:porta",
+/** Esquemas que nunca sao host: "tel:190" e "skype:123" casam com "nome:porta",
  *  mas viravam "https://tel:190", um link que nao abre nada. Continuam recusados. */
-const NAO_SAO_HOST = ['tel:', 'sms:', 'fax:', 'callto:', 'javascript:', 'vbscript:', 'data:', 'file:', 'blob:', 'about:'];
+const NAO_SAO_HOST = [
+  'tel:', 'sms:', 'fax:', 'callto:', 'javascript:', 'vbscript:', 'data:', 'file:', 'blob:', 'about:',
+  'skype:', 'geo:', 'urn:', 'news:', 'whatsapp:', 'facetime:', 'sip:', 'sips:', 'xmpp:', 'irc:', 'magnet:',
+];
 
 export const safeUrl = (url: string | undefined): string | null => {
   if (!url) return null;
@@ -48,7 +51,12 @@ export const safeUrl = (url: string | undefined): string | null => {
   } catch {
     parsed = null;
   }
-  if (parsed && SAFE_SCHEMES.includes(parsed.protocol)) return trimmed;
+  if (parsed && SAFE_SCHEMES.includes(parsed.protocol)) {
+    // "https://google.com@evil.com" mostra google.com e abre evil.com: usuario e
+    // senha no link sao recusados aqui tambem, como no endereco sem esquema.
+    if (parsed.protocol !== 'mailto:' && (parsed.username || parsed.password)) return null;
+    return trimmed;
+  }
   // Ja tem esquema e "//" mas nao parseou como seguro ("https://x.com:99999",
   // "http://"): e endereco quebrado, nao endereco sem esquema. Pôr https:// na
   // frente dava "https://https://...", com host "https".
@@ -71,4 +79,12 @@ export const safeUrl = (url: string | undefined): string | null => {
   } catch {
     return null;
   }
+};
+
+/** Link de uma referencia nova: campo vazio = sem link ({}); preenchido e
+ *  recusado = null, para a tela avisar em vez de gravar a referencia sem o link. */
+export const linkDaReferencia = (raw: string): { url?: string } | null => {
+  if (!raw.trim()) return {};
+  const url = safeUrl(raw);
+  return url ? { url } : null;
 };
