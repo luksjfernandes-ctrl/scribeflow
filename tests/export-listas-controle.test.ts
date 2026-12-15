@@ -57,7 +57,12 @@ test('DOCX: lista dentro de item desce um nível; parágrafo extra do item fica 
   const xml = await docxParte(manuscrito(ANINHADA))
   const paragrafo = (texto: string) => xml.match(new RegExp(`<w:p>(?:(?!</w:p>).)*?${texto}(?:(?!</w:p>).)*?</w:p>`))![0]
   assert.match(paragrafo('>um<'), /<w:ilvl w:val="0"\/>/)
-  assert.match(paragrafo('aninhado'), /<w:ilvl w:val="1"\/>/)
+  // A aninhada usa o nível 0 de uma numeração própria, com letra e recuo maior.
+  const numId = (texto: string) => paragrafo(texto).match(/<w:numId w:val="(\d+)"\/>/)![1]
+  assert.notEqual(numId('aninhado'), numId('>um<'))
+  assert.match(paragrafo('aninhado'), /<w:ilvl w:val="0"\/>/)
+  const numbering = await docxParte(manuscrito(ANINHADA), 'word/numbering.xml')
+  assert.match(numbering, /<w:numFmt w:val="lowerLetter"\/>/)
   assert.match(paragrafo('segundo parágrafo'), /<w:ind w:left="\d+"/)
   assert.match(paragrafo('>dois<'), /<w:ilvl w:val="0"\/>/)
 })
@@ -68,4 +73,58 @@ test('RTF: item de lista mantém negrito/itálico e a lista aninhada vai para a 
   assert.equal(linhas.length, 2)
   assert.match(linhas[0], /\\li709\\fi-354 \\u8226\?\\tab \{\\b Negrito\} e \{\\i it/)
   assert.match(linhas[1], /\\li1418\\fi-354 \\u8226\?\\tab filho/)
+})
+
+test('título do livro com caractere de controle não chega ao docProps/core.xml', async () => {
+  const ms = { ...manuscrito('<p>x</p>'), title: 'Meu\u000BLivro\u0002' } as Manuscript
+  const core = await docxParte(ms, 'docProps/core.xml')
+  assert.doesNotMatch(core, PROIBIDO)
+  assert.match(core, /Meu/)
+})
+
+test('<ol start>: só o atributo start de verdade, sem negativo e com teto', () => {
+  const inicio = (html: string) => (parseHtml(html)[0] as { start?: number }).start ?? 1
+  assert.equal(inicio('<ol data-start="7"><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol x-start=3><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol class="a" start="5"><li><p>a</p></li></ol>'), 5)
+  assert.equal(inicio('<ol start="-2"><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol start="99999999999"><li><p>a</p></li></ol>'), 1)
+  assert.equal(inicio('<ol start="40000"><li><p>a</p></li></ol>'), 32767)
+})
+
+// Achados do /code-review do ramo de integração (22/11).
+const docxXml = async (html: string) => ({
+  doc: await docxParte(manuscrito(html)),
+  numbering: await docxParte(manuscrito(html), 'word/numbering.xml'),
+})
+
+test('DOCX: <ol start> aninhado mantém o número inicial', async () => {
+  const { doc, numbering } = await docxXml('<ol><li><p>A</p><ol start="5"><li><p>x</p></li><li><p>y</p></li></ol></li></ol>')
+  const numX = doc.match(/<w:p>(?:(?!<\/w:p>).)*?>x<(?:(?!<\/w:p>).)*?<\/w:p>/)![0].match(/<w:numId w:val="(\d+)"\/>/)![1]
+  // A instância concreta da lista aninhada reinicia o nível 0 em 5.
+  const num = numbering.match(new RegExp(`<w:num w:numId="${numX}"[^>]*>(?:(?!</w:num>).)*</w:num>`))![0]
+  assert.match(num, /<w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"\/>/)
+  // e o parágrafo está nesse nível 0 (a lib só reinicia o nível 0).
+  assert.match(doc.match(/<w:p>(?:(?!<\/w:p>).)*?>x<(?:(?!<\/w:p>).)*?<\/w:p>/)![0], /<w:ilvl w:val="0"\/>/)
+})
+
+test('DOCX: duas listas aninhadas seguidas começam cada uma do início', async () => {
+  const { doc, numbering } = await docxXml('<ol><li><p>A</p><ol><li><p>x1</p></li><li><p>x2</p></li></ol></li><li><p>B</p><ol><li><p>y1</p></li></ol></li></ol>')
+  const numDe = (t: string) => doc.match(new RegExp(`<w:p>(?:(?!</w:p>).)*?>${t}<(?:(?!</w:p>).)*?</w:p>`))![0].match(/<w:numId w:val="(\d+)"\/>/)![1]
+  assert.notEqual(numDe('x1'), numDe('y1'))
+  const num = numbering.match(new RegExp(`<w:num w:numId="${numDe('y1')}"[^>]*>(?:(?!</w:num>).)*</w:num>`))![0]
+  assert.match(num, /<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"\/>/)
+  assert.match(doc.match(/<w:p>(?:(?!<\/w:p>).)*?>y1<(?:(?!<\/w:p>).)*?<\/w:p>/)![0], /<w:ilvl w:val="0"\/>/)
+})
+
+test('DOCX: citação dentro de item fica recuada no item, e a lista dela desce um nível', async () => {
+  const { doc } = await docxXml('<ol><li><p>A</p><blockquote><p>cit</p><ol><li><p>x</p></li></ol></blockquote></li></ol>')
+  const par = (t: string) => doc.match(new RegExp(`<w:p>(?:(?!</w:p>).)*?>${t}<(?:(?!</w:p>).)*?</w:p>`))![0]
+  const esquerda = (t: string) => Number(par(t).match(/<w:ind w:left="(\d+)"/)?.[1] ?? NaN)
+  // Recuo do item (0,9 cm) mais o da citação (1,5 cm), em twips.
+  assert.equal(esquerda('cit'), Math.round(2.4 * 567))
+  // A lista da citação usa uma numeração de nível 1 (letra), não a de topo.
+  const numX = par('x').match(/<w:numId w:val="(\d+)"\/>/)![1]
+  const numA = par('A').match(/<w:numId w:val="(\d+)"\/>/)![1]
+  assert.notEqual(numX, numA)
 })

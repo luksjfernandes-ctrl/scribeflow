@@ -3,27 +3,31 @@
 Bem-vindo ao **ScribeFlow**, o santuário para criação e organização intelectual. Este projeto foi concebido sob os princípios da *Architecture of Reason (AoR)*, priorizando velocidade, profundidade e rigor técnico.
 
 ## Requisitos
-- **Node.js**: v18 ou superior.
+- **Node.js**: 20.19+ ou 22.12+ (o Vite 8 exige; o CI usa o Node 22).
 - **npm**: v9 ou superior.
 - **Supabase Account**: Necessário para persistência em nuvem e autenticação.
 
 ## Setup do Supabase
 Para rodar o projeto com suporte a nuvem, você deve:
 1. Criar um projeto no [Supabase Dashboard](https://supabase.com).
-2. Na aba **SQL Editor**, execute o script de schema (disponível em `.sql/schema.sql` ou similar no repositório).
+2. Na aba **SQL Editor**, execute o `supabase_schema.sql` da raiz do repositório (pode rodar de novo sem estragar nada).
 3. Habilite o provedor de **Email/Password** em *Authentication > Providers*.
-4. Ative as políticas de **Row Level Security (RLS)** para garantir que cada usuário acesse apenas seus próprios dados.
+4. O `supabase_schema.sql` já liga o **Row Level Security (RLS)**: cada usuário só acessa os próprios dados.
 
 ## Como Rodar Localmente
 1. Clone o repositório.
-2. Crie um arquivo `.env` baseado no `.env.example` e preencha as variáveis do Supabase.
+2. Copie o `.env.example` para `.env.local` e preencha as variáveis do Supabase.
 3. Instale as dependências:
    ```bash
-   npm install
+   npm ci
    ```
-4. Inicie o servidor de desenvolvimento:
+4. Inicie o servidor de desenvolvimento (porta 3000):
    ```bash
    npm run dev
+   ```
+5. Antes de abrir um PR, rode o mesmo que o CI:
+   ```bash
+   npm run lint && npm test && npm run build
    ```
 
 ## Estrutura de Pastas

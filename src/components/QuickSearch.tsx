@@ -13,6 +13,9 @@ interface QuickSearchProps {
 
 const strip = htmlToText;
 
+/** A sinopse é texto puro (vem de um textarea): só junta os espaços. */
+const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
+
 /** Build a short excerpt centered on the first match of `query`. */
 const excerpt = (text: string, query: string): string => {
   if (!text) return '';
@@ -114,11 +117,11 @@ export function QuickSearch({ docs, onSelect, onClose }: QuickSearchProps) {
           {results.map((doc, i) => {
             const synopsis = doc.metadata?.synopsis || '';
             const inTitle = query && doc.title.toLowerCase().includes(query);
-            let preview = synopsis ? strip(synopsis) : strip(doc.content);
+            let preview = synopsis ? plain(synopsis) : strip(doc.content);
             if (query && !inTitle) {
               const synLower = synopsis.toLowerCase();
               const source =
-                synLower.includes(query) ? strip(synopsis) : strip(doc.content);
+                synLower.includes(query) ? plain(synopsis) : strip(doc.content);
               preview = excerpt(source, query);
             } else {
               preview = preview.slice(0, 90);
