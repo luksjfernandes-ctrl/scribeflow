@@ -6,6 +6,9 @@ import { test } from 'node:test'
 import { countWords, htmlToText, matchesSearch } from '../src/lib/plainText'
 import { countWords as countWordsDaArvore } from '../src/lib/tree'
 
+/** replace ou replaceAll com /<[^>]*>/, /<[^>]+>/, preguiçosa (*?) ou com barra opcional (<\/?). */
+const tiraTags = /\.replace(?:All)?\(\s*\/<(?:\\\/\?)?\[\^>\][*+]\??>\/[a-z]*\s*,/
+
 test('entidades viram o caractere: a busca acha "tom & jerry" e "amp" some', () => {
   const html = '<p>Tom &amp; Jerry &amp; Spike &lt;3</p>'
   assert.equal(htmlToText(html), 'Tom & Jerry & Spike <3')
@@ -39,7 +42,8 @@ test('a contagem da árvore (Tabela, Texto contínuo) é a mesma', () => {
 test('nenhuma tela tira tags por conta própria', () => {
   const dir = new URL('../src/components/', import.meta.url)
   const arquivos = readdirSync(dir).map((f) => `src/components/${f}`).concat('src/App.tsx')
-  const proprios = arquivos.filter((f) => /\.replace\(\/<\[\^>\]\*>\/g/.test(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')))
+  // /<[^>]*>/g, /<[^>]+>/gi, com ou sem espaço depois do parêntese
+  const proprios = arquivos.filter((f) => tiraTags.test(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')))
   assert.deepEqual(proprios, [])
 })
 
@@ -49,4 +53,21 @@ test('busca do Binder: apara o termo e acha texto com entidade ou formatação',
   assert.ok(matchesSearch(doc, '  tom & jerry'))
   assert.ok(matchesSearch(doc, 'palavra'))
   assert.ok(!matchesSearch(doc, 'amp'))
+})
+
+test('imagem, tabela e seção separam palavras', () => {
+  assert.equal(countWords('<p>fim<img src="a.png">Começo</p>'), 2)
+  assert.equal(countWords('<table><tbody><tr><td>um</td><td>dois</td></tr></tbody></table>tres'), 3)
+  assert.equal(countWords('<section>um</section><section>dois</section>'), 2)
+  assert.equal(countWords('<p>pala<strong>vra</strong></p>'), 1)
+})
+
+test('o teste-guarda reconhece as grafias comuns da regex de tirar tags', () => {
+  assert.ok(tiraTags.test("x.replace(/<[^>]*>/g, ' ')"))
+  assert.ok(tiraTags.test("x.replace(/<[^>]+>/gi, '')"))
+  assert.ok(tiraTags.test("x.replace( /<[^>]*>/g , '')"))
+  assert.ok(!tiraTags.test("x.replace(/&nbsp;/g, ' ')"))
+  assert.ok(tiraTags.test("x.replaceAll(/<[^>]*>/g, ' ')"))
+  assert.ok(tiraTags.test("x.replace(/<[^>]*?>/g, '')"))
+  assert.ok(tiraTags.test("x.replace(/<\\/?[^>]+>/g, '')"))
 })

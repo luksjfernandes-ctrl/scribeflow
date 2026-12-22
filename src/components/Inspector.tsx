@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { htmlToText } from '../lib/plainText';
+import { countWords } from '../lib/plainText';
 import {
   Info,
   Bookmark as BookmarkIcon,
@@ -15,7 +15,7 @@ import {
 import { Doc, Snapshot, Bookmark, Keyword, Comment } from '../types';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { safeUrl } from '../utils/sanitize';
+import { linkDaReferencia, safeUrl } from '../utils/sanitize';
 import { LABEL_OPTIONS, SECTION_OPTIONS, STATUS_OPTIONS, quantos, sectionName } from '../lib/metadataLabels';
 
 export type InspectorTab = 'notes' | 'bookmarks' | 'metadata' | 'snapshots' | 'comments';
@@ -43,12 +43,7 @@ const uid = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
-const stripHtml = htmlToText;
-
-const wordCount = (html: string) => {
-  const text = stripHtml(html);
-  return text ? text.split(' ').length : 0;
-};
+const wordCount = countWords;
 
 export function Inspector({
   doc,
@@ -65,6 +60,7 @@ export function Inspector({
   const [keywordDraft, setKeywordDraft] = useState('');
   const [bookmarkTitle, setBookmarkTitle] = useState('');
   const [bookmarkUrl, setBookmarkUrl] = useState('');
+  const [bookmarkUrlRecusada, setBookmarkUrlRecusada] = useState(false);
   const [metaKey, setMetaKey] = useState('');
   const [metaValue, setMetaValue] = useState('');
 
@@ -107,11 +103,17 @@ export function Inspector({
   const addBookmark = () => {
     const title = bookmarkTitle.trim();
     if (!title) return;
-    const url = safeUrl(bookmarkUrl);
-    const bm: Bookmark = { id: uid(), title, ...(url ? { url } : {}) };
+    const link = linkDaReferencia(bookmarkUrl);
+    // Endereço preenchido e recusado: avisa e mantém os campos, em vez de gravar a referência sem o link.
+    if (!link) {
+      setBookmarkUrlRecusada(true);
+      return;
+    }
+    const bm: Bookmark = { id: uid(), title, ...link };
     onUpdateMetadata(doc.id, { bookmarks: [...bookmarks, bm] });
     setBookmarkTitle('');
     setBookmarkUrl('');
+    setBookmarkUrlRecusada(false);
   };
 
   const removeBookmark = (id: string) => {
@@ -309,9 +311,19 @@ export function Inspector({
                   className="inspector-input"
                   placeholder="https://… (opcional)"
                   value={bookmarkUrl}
-                  onChange={(e) => setBookmarkUrl(e.target.value)}
+                  aria-invalid={bookmarkUrlRecusada || undefined}
+                  aria-describedby={bookmarkUrlRecusada ? 'referencia-url-recusada' : undefined}
+                  onChange={(e) => {
+                    setBookmarkUrl(e.target.value);
+                    setBookmarkUrlRecusada(false);
+                  }}
                   onKeyDown={(e) => e.key === 'Enter' && addBookmark()}
                 />
+                {bookmarkUrlRecusada && (
+                  <p id="referencia-url-recusada" role="alert" className="text-[11px] leading-snug text-[#B53A3A]">
+                    Esse endereço não abre como link. Confira ou apague para salvar a referência sem link.
+                  </p>
+                )}
                 <button className="inspector-add-btn" onClick={addBookmark}>
                   <Plus size={12} /> Adicionar referência
                 </button>
